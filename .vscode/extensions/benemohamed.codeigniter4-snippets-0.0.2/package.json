@@ -1,0 +1,49 @@
+{
+	"name": "codeigniter4-snippets",
+	"displayName": "codeigniter4 snippets",
+	"description": "codeigniter4 snippets",
+	"version": "0.0.2",
+	"icon": "assets/logo.jpg",
+	"publisher": "benemohamed",
+	"engines": {
+		"vscode": "^1.44.0"
+	},
+	"keywords": [
+		"codeigniter4",
+		"snippets",
+		"php"
+	],
+	"galleryBanner": {
+		"color": "#549BFF",
+		"theme": "dark"
+	},
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/benemohamed/codeigniter4-snippets.git"
+	},
+	"categories": [
+		"Snippets"
+	],
+	"contributes": {
+		"snippets": [
+			{
+				"language": "php",
+				"path": "./snippets/snippets.json"
+			}
+		]
+	},
+	"scripts": {
+		"build": "vsce package -o benemohamed.codeigniter4-snippets-$npm_package_version.vsix"
+	},
+	"__metadata": {
+		"id": "c3b73a4a-3fe7-4bfc-8cbf-828b8947f890",
+		"publisherId": "7c3b3fec-0498-476d-a7b9-81409fb31974",
+		"publisherDisplayName": "Mohamed Ben rebia",
+		"targetPlatform": "undefined",
+		"updated": false,
+		"isPreReleaseVersion": false,
+		"installedTimestamp": 1704944444237,
+		"pinned": false,
+		"preRelease": false
+	}
+}
