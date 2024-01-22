@@ -1,0 +1,106 @@
+    /*  parallax home */
+    
+    @media (min-width:1280px) {
+        .kartu {
+            border-radius: 47px;
+            box-shadow: 5px 5px 20px -5px rgba(0, 0, 0, 0.6);
+            display: inline-block;
+            overflow: hidden;
+            perspective: 1200px;
+            position: relative;
+            transform-style: preserve-3d;
+            /* transform: translatez(35px); */
+            transition: transform 200ms ease-out;
+            width: 331px;
+            height: 430px;
+            background: rgba(255, 255, 255, -0.65);
+            text-align: center;
+        }
+        .kartu:not(:last-child) {
+            margin-right: 37px;
+        }
+        .kartu__bg {
+            bottom: -50px;
+            left: -50px;
+            position: absolute;
+            right: -50px;
+            top: -50px;
+            transform-origin: 50% 50%;
+            transform: translateZ(-50px);
+            z-index: 0;
+        }
+        .kartu__one .kartu__img {
+            /*  top: 14px;
+right: -10px;
+height: 110%; */
+        }
+        .kartu__one .kartu__bg {
+            background: url('/assets/img/sisibelakang!.png') center / cover no-repeat;
+        }
+        .kartu__text {
+            align-items: center;
+            /* background: linear-gradient(to bottom, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 0.55) 100%); */
+            bottom: 5px;
+            display: flex;
+            flex-direction: column;
+            background-size: cover;
+            right: calc(40% - 20px);
+            height: 515px;
+            overflow: visible;
+            justify-content: center;
+            position: absolute;
+            background-repeat: no-repeat!important;
+            width: 68%;
+            background-size: cover;
+            z-index: 999;
+            background: url(/assets/img/bingkai.png);
+            background-position-y: 50px;
+            background-position-z: 999;
+            background-position-x: -1px;
+        }
+        .kartu__title {
+            color: #fff;
+            font-size: 18px;
+            font-weight: 700;
+            padding: 0 10px;
+            margin-bottom: 3px;
+            background: url('/assets/img/mesh.png') center / cover no-repeat;
+            border-radius: 15px;
+            /* box-shadow: 5px 5px 20px -5px rgba(0, 0, 0, 0.6); */
+            display: inline-block;
+            height: 480px;
+            overflow: visible;
+            perspective: 1200px;
+            right: calc(8% - 10px);
+            position: relative;
+            transform-style: preserve-3d;
+            transform: translatez(35px);
+            transition: transform 200ms ease-out;
+            width: 360px;
+            text-align: center;
+            right: calc(8% - 10px);
+            top: calc(5% - 10px);
+            background-position-y: 23px;
+        }
+    }
+    
+    @media (min-width:1280px) {
+        .kartu__img {
+            position: relative;
+            height: 78%;
+            top: calc(28% - 1vh);
+            width: 98%;
+            display: block!important;
+        }
+    }
+    
+    @media (min-width:300px) {
+        .kartu__img {
+            position: relative;
+            height: 80%;
+            top: calc(28% - 1vh);
+            width: 98%;
+            display: none;
+            transform: translateY(0px);
+        }
+    }

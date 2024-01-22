@@ -1,0 +1,20 @@
+<svg width="121" height="121" viewBox="0 0 121 121" fill="none" xmlns="http://www.w3.org/2000/svg">
+<mask id="mask0_159_51" style="mask-type:alpha" maskUnits="userSpaceOnUse" x="0" y="0" width="121" height="121">
+<circle cx="60.5" cy="60.5" r="60.5" fill="#D9D9D9"/>
+</mask>
+<g mask="url(#mask0_159_51)">
+<rect y="-4" width="2" height="129" fill="#FFAD00"/>
+<rect x="10" y="-4" width="2" height="129" fill="#FFAD00"/>
+<rect x="20" y="-4" width="2" height="129" fill="#FFAD00"/>
+<rect x="30" y="-4" width="2" height="129" fill="#FFAD00"/>
+<rect x="40" y="-4" width="2" height="129" fill="#FFAD00"/>
+<rect x="50" y="-4" width="2" height="129" fill="#FFAD00"/>
+<rect x="70" y="-4" width="2" height="129" fill="#FFAD00"/>
+<rect x="80" y="-4" width="2" height="129" fill="#FFAD00"/>
+<rect x="90" y="-4" width="2" height="129" fill="#FFAD00"/>
+<path d="M110 -3H112V126H110V-3Z" fill="#FFAD00"/>
+<path d="M120 -3H122V126H120V-3Z" fill="#FFAD00"/>
+<rect x="100" y="-4" width="2" height="129" fill="#FFAD00"/>
+<rect x="60" y="-4" width="2" height="129" fill="#FFAD00"/>
+</g>
+</svg>

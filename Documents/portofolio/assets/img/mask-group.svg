@@ -1,0 +1,20 @@
+<svg width="229" height="202" viewBox="0 0 229 202" fill="none" xmlns="http://www.w3.org/2000/svg">
+<mask id="mask0_159_52" style="mask-type:alpha" maskUnits="userSpaceOnUse" x="44" y="44" width="216" height="216">
+<circle cx="151.78" cy="151.78" r="107.325" transform="rotate(-135 151.78 151.78)" fill="#D9D9D9"/>
+</mask>
+<g mask="url(#mask0_159_52)">
+<rect x="146.762" y="308.577" width="3.54792" height="228.841" transform="rotate(-135 146.762 308.577)" fill="#363636"/>
+<rect x="134.219" y="296.034" width="3.54792" height="228.841" transform="rotate(-135 134.219 296.034)" fill="#363636"/>
+<rect x="121.675" y="283.49" width="3.54792" height="228.841" transform="rotate(-135 121.675 283.49)" fill="#363636"/>
+<rect x="109.131" y="270.946" width="3.54792" height="228.841" transform="rotate(-135 109.131 270.946)" fill="#363636"/>
+<rect x="96.5873" y="258.402" width="3.54792" height="228.841" transform="rotate(-135 96.5873 258.402)" fill="#363636"/>
+<rect x="84.0436" y="245.858" width="3.54792" height="228.841" transform="rotate(-135 84.0436 245.858)" fill="#363636"/>
+<rect x="58.9556" y="220.771" width="3.54792" height="228.841" transform="rotate(-135 58.9556 220.771)" fill="#363636"/>
+<rect x="46.4119" y="208.227" width="3.54792" height="228.841" transform="rotate(-135 46.4119 208.227)" fill="#363636"/>
+<rect x="33.8682" y="195.683" width="3.54792" height="228.841" transform="rotate(-135 33.8682 195.683)" fill="#363636"/>
+<path d="M10.0349 169.341L7.52612 166.833L169.341 5.0176L171.85 7.52636L10.0349 169.341Z" fill="#363636"/>
+<path d="M-2.50888 156.797L-5.01764 154.289L156.797 -7.52634L159.306 -5.01758L-2.50888 156.797Z" fill="#363636"/>
+<rect x="21.3244" y="183.139" width="3.54792" height="228.841" transform="rotate(-135 21.3244 183.139)" fill="#363636"/>
+<rect x="71.4994" y="233.315" width="3.54792" height="228.841" transform="rotate(-135 71.4994 233.315)" fill="#363636"/>
+</g>
+</svg>
