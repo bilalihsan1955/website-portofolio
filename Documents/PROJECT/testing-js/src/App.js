@@ -1,9 +1,12 @@
 import { Canvas } from '@react-three/fiber'
-import { OrbitControls, useGLTF, Grid, Text, Html } from '@react-three/drei'
-import { useRef, useEffect, useState, Suspense } from 'react'
-import { useFrame } from '@react-three/fiber'
+import { useGLTF, Grid, Text, Html } from '@react-three/drei'
+import { useRef, useEffect, useState, Suspense, createContext, useContext } from 'react'
+import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import './App.css';
+
+// Context for sharing character position
+const CharacterContext = createContext(null)
 
 // 🎮 HALAMAN CHARACTER CONTROLLER
 function CharacterControllerPage({ onNavigate }) {
@@ -69,9 +72,13 @@ function CharacterControllerPage({ onNavigate }) {
         fontSize: '12px',
         zIndex: 1000
       }}>
+        <div><strong>Movement (Camera-Relative):</strong></div>
         <div>W: Forward | S: Backward</div>
         <div>A: Left | D: Right</div>
-        <div>Shift: Run | Mouse: Rotate Camera</div>
+        <div>Shift: Run</div>
+        <div style={{ marginTop: '10px' }}><strong>Camera:</strong></div>
+        <div>Drag Mouse: Rotate Camera</div>
+        <div>Mouse Wheel: Zoom In/Out</div>
       </div>
     </div>
   )
@@ -79,10 +86,15 @@ function CharacterControllerPage({ onNavigate }) {
 
 // 🎯 CHARACTER SCENE COMPONENT
 function CharacterScene() {
+  const [characterState, setCharacterState] = useState({
+    position: { x: 0, y: 0, z: 0 },
+    rotation: 0
+  })
+
   return (
-    <>
+    <CharacterContext.Provider value={{ characterState, setCharacterState }}>
       <color attach="background" args={['#0f1f3d']} />
-      
+
       {/* Environment */}
       <Grid
         position={[0, 0, 0]}
@@ -96,28 +108,21 @@ function CharacterScene() {
         fadeDistance={40}
         infiniteGrid={true}
       />
-      
+
       {/* Lighting */}
       <ambientLight intensity={0.8} />
-      <directionalLight 
-        position={[10, 15, 10]} 
-        intensity={1} 
+      <directionalLight
+        position={[10, 15, 10]}
+        intensity={1}
         castShadow
       />
-      
+
       {/* Character */}
       <ControllableCharacter />
-      
-      {/* Camera Controls */}
-      <OrbitControls 
-        makeDefault 
-        enablePan={true}
-        enableZoom={true}
-        enableRotate={true}
-        minDistance={3}
-        maxDistance={15}
-      />
-    </>
+
+      {/* Camera Controls - follows character */}
+      <CameraController />
+    </CharacterContext.Provider>
   )
 }
 
@@ -126,6 +131,7 @@ function ControllableCharacter() {
   const { scene, animations, materials } = useGLTF('/model/model.gltf')
   const characterRef = useRef()
   const mixerRef = useRef()
+  const { setCharacterState } = useContext(CharacterContext)
 
   const [position, setPosition] = useState({ x: 0, y: 0, z: 0 })
   const [rotation, setRotation] = useState(Math.PI)
@@ -243,12 +249,6 @@ function ControllableCharacter() {
   const applyModelAnimations = (animationState) => {
     if (!mixerRef.current || !animations) return
 
-    // Stop current animation dengan fade out
-    if (currentAnimationAction.current) {
-      currentAnimationAction.current.fadeOut(0.1)
-      currentAnimationAction.current.stop()
-    }
-
     let targetAnimation = null
 
     if (animationState.course_chapeau) {
@@ -258,42 +258,50 @@ function ControllableCharacter() {
         anim.name.toLowerCase().includes('run') ||
         anim.name.toLowerCase().includes('move')
       ) || animations[0]
-      console.log('🏃 Playing WALK animation:', targetAnimation?.name, 'course_chapeau: true')
+      console.log('🏃 Playing WALK animation:', targetAnimation?.name, 'course_chapeau: true, pose_chapeau: false')
     } else if (animationState.pose_chapeau) {
       targetAnimation = animations.find(anim =>
         anim.name.toLowerCase().includes('pose') ||
         anim.name.toLowerCase().includes('idle') ||
         anim.name.toLowerCase().includes('stand')
       ) || animations[0]
-      console.log('🧍 Playing IDLE animation:', targetAnimation?.name, 'pose_chapeau: true')
+      console.log('🧍 Playing IDLE animation:', targetAnimation?.name, 'course_chapeau: false, pose_chapeau: true')
     }
 
-    // Play animation dengan LOOPING yang benar dan INFINITE
+    // Play animation dengan LOOPING INFINITE
     if (targetAnimation) {
+      // Check if already playing the same animation
+      if (currentAnimationAction.current &&
+          currentAnimationAction.current.getClip() === targetAnimation &&
+          currentAnimationAction.current.isRunning()) {
+        console.log('⏭️ Animation already playing, skipping...')
+        return
+      }
+
+      // Stop previous animation with crossfade
+      if (currentAnimationAction.current) {
+        currentAnimationAction.current.fadeOut(0.2)
+      }
+
       const action = mixerRef.current.clipAction(targetAnimation)
 
-      // Stop all other actions first
-      mixerRef.current.stopAllAction()
-
-      // RESET semua properties untuk clean start
+      // Configure looping properties
       action.reset()
-      action.setLoop(THREE.LoopRepeat, Infinity)
+      action.loop = THREE.LoopRepeat
+      action.repetitions = Infinity
       action.clampWhenFinished = false
       action.enabled = true
       action.paused = false
-      action.time = 0
       action.timeScale = 1.5
-      action.repetitions = Infinity
       action.weight = 1
 
-      // Start animation
+      // Start playing
+      action.fadeIn(0.2)
       action.play()
-      action.fadeIn(0.1)
 
       currentAnimationAction.current = action
 
-      console.log('✅ Animation started - course_chapeau:', animationState.course_chapeau, 'pose_chapeau:', animationState.pose_chapeau)
-      console.log('   Duration:', targetAnimation.duration, 's, Loop:', action.loop, 'Repetitions:', action.repetitions)
+      console.log('✅ Animation started - Duration:', targetAnimation.duration.toFixed(2), 's, Loop: LoopRepeat, Repetitions: Infinity')
     }
 
     // Apply visual effects
@@ -321,20 +329,30 @@ function ControllableCharacter() {
   useFrame((state, delta) => {
     if (!characterRef.current) return
 
-    // Update animation mixer
+    // Update animation mixer - CRITICAL for looping
     if (mixerRef.current) {
       mixerRef.current.update(delta)
     }
 
-    // Re-check animation state dan restart jika perlu
+    // Keep animation alive - force restart if stopped
     if (currentAnimationAction.current) {
       const action = currentAnimationAction.current
 
-      // Pastikan animasi tetap berjalan
-      if (!action.isRunning()) {
-        console.warn('⚠️ Animation stopped unexpectedly, restarting...')
-        action.reset()
+      if (!action.isRunning() || action.paused) {
+        console.warn('⚠️ Animation stopped unexpectedly! Forcing restart...')
+        action.paused = false
+        action.enabled = true
+        action.loop = THREE.LoopRepeat
+        action.repetitions = Infinity
+        action.timeScale = 1.5
         action.play()
+      }
+
+      // Double-check loop settings every frame
+      if (action.loop !== THREE.LoopRepeat || action.repetitions !== Infinity) {
+        console.warn('⚠️ Loop settings changed! Resetting...')
+        action.loop = THREE.LoopRepeat
+        action.repetitions = Infinity
       }
     }
 
@@ -408,6 +426,12 @@ function ControllableCharacter() {
       setRotation(newRotation)
     }
 
+    // Update character state for camera
+    setCharacterState({
+      position: { x: newX, y: 0, z: newZ },
+      rotation: newRotation
+    })
+
     // Apply to character
     characterRef.current.position.set(newX, position.y, newZ)
     characterRef.current.rotation.y = newRotation
@@ -480,6 +504,79 @@ function ControllableCharacter() {
       )}
     </group>
   )
+}
+
+// 🎥 CAMERA CONTROLLER - Follows Character with Mouse Control
+function CameraController() {
+  const { camera, gl } = useThree()
+  const { characterState } = useContext(CharacterContext)
+
+  // Camera offset and rotation
+  const cameraOffset = useRef({ distance: 10, height: 4, angle: 0 })
+  const isDragging = useRef(false)
+  const lastMouseX = useRef(0)
+
+  useEffect(() => {
+    const canvas = gl.domElement
+
+    const handleMouseDown = (e) => {
+      if (e.button === 0) { // Left click
+        isDragging.current = true
+        lastMouseX.current = e.clientX
+      }
+    }
+
+    const handleMouseMove = (e) => {
+      if (isDragging.current) {
+        const deltaX = e.clientX - lastMouseX.current
+        cameraOffset.current.angle -= deltaX * 0.005
+        lastMouseX.current = e.clientX
+      }
+    }
+
+    const handleMouseUp = () => {
+      isDragging.current = false
+    }
+
+    const handleWheel = (e) => {
+      e.preventDefault()
+      cameraOffset.current.distance += e.deltaY * 0.01
+      cameraOffset.current.distance = Math.max(3, Math.min(20, cameraOffset.current.distance))
+    }
+
+    canvas.addEventListener('mousedown', handleMouseDown)
+    canvas.addEventListener('mousemove', handleMouseMove)
+    canvas.addEventListener('mouseup', handleMouseUp)
+    canvas.addEventListener('wheel', handleWheel, { passive: false })
+
+    return () => {
+      canvas.removeEventListener('mousedown', handleMouseDown)
+      canvas.removeEventListener('mousemove', handleMouseMove)
+      canvas.removeEventListener('mouseup', handleMouseUp)
+      canvas.removeEventListener('wheel', handleWheel)
+    }
+  }, [gl])
+
+  useFrame(() => {
+    if (!characterState) return
+
+    const { position } = characterState
+    const { distance, height, angle } = cameraOffset.current
+
+    // Calculate camera position relative to character
+    const cameraX = position.x + Math.sin(angle) * distance
+    const cameraZ = position.z + Math.cos(angle) * distance
+    const cameraY = position.y + height
+
+    // Smooth camera follow
+    camera.position.lerp(new THREE.Vector3(cameraX, cameraY, cameraZ), 0.1)
+
+    // Look at character
+    const lookAtTarget = new THREE.Vector3(position.x, position.y + 2, position.z)
+    camera.lookAt(lookAtTarget)
+  })
+
+  return null
 }
 
 // ✅ COMPONENT ARROW INDICATOR
@@ -559,16 +656,16 @@ function HomePage({ onNavigate }) {
         textAlign: 'center',
         maxWidth: '600px'
       }}>
-        <h3 style={{ margin: '0 0 15px 0', color: '#9C77E7' }}>🎥 Camera-Relative Movement</h3>
+        <h3 style={{ margin: '0 0 15px 0', color: '#9C77E7' }}>🎥 Third-Person Camera System</h3>
         <div style={{ textAlign: 'left' }}>
-          <div>✅ <strong>W</strong> - Move FORWARD (relative to camera)</div>
-          <div>✅ <strong>S</strong> - Move BACKWARD (relative to camera)</div>
-          <div>✅ <strong>A</strong> - Move LEFT (relative to camera)</div>
-          <div>✅ <strong>D</strong> - Move RIGHT (relative to camera)</div>
+          <div>✅ <strong>Camera follows character</strong> smoothly</div>
+          <div>✅ <strong>Drag mouse</strong> to rotate camera around character</div>
+          <div>✅ <strong>Mouse wheel</strong> to zoom in/out (3-20 units)</div>
+          <div>✅ <strong>WASD movement</strong> relative to camera direction</div>
           <div>✅ <strong>Diagonal movement</strong> - W+A, W+D, S+A, S+D</div>
           <div>✅ <strong>Character faces movement direction</strong></div>
           <div>✅ <strong>Model size: 2x larger</strong></div>
-          <div>✅ <strong>Animations LOOPING continuously</strong></div>
+          <div>✅ <strong>Animations looping continuously</strong></div>
         </div>
       </div>
     </div>
