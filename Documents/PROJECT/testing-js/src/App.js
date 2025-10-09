@@ -77,7 +77,7 @@ function CharacterControllerPage({ onNavigate }) {
         <div>A: Left | D: Right</div>
         <div>Shift: Run</div>
         <div style={{ marginTop: '10px' }}><strong>Camera:</strong></div>
-        <div>Drag Mouse: Rotate Camera (360° + Up/Down)</div>
+        <div>Drag Mouse: Rotate (360° horizontal, limited vertical)</div>
         <div>Mouse Wheel: Zoom In/Out</div>
       </div>
     </div>
@@ -615,10 +615,11 @@ function CameraController() {
         // Horizontal rotation (yaw)
         cameraOffset.current.angle -= deltaX * 0.005
 
-        // Vertical rotation (pitch) - can go below horizon
+        // Vertical rotation (pitch) - can look down but limited by ground
         cameraOffset.current.pitch += deltaY * 0.005
-        // Allow -80 to +60 degrees (more down than up)
-        cameraOffset.current.pitch = Math.max(-Math.PI * 0.44, Math.min(Math.PI / 3, cameraOffset.current.pitch))
+        // Clamp pitch: -45° (look down) to +70° (look up)
+        // Ground collision will prevent going below ground
+        cameraOffset.current.pitch = Math.max(-Math.PI / 4, Math.min(Math.PI * 0.39, cameraOffset.current.pitch))
 
         lastMouseX.current = e.clientX
         lastMouseY.current = e.clientY
@@ -660,12 +661,17 @@ function CameraController() {
 
     const cameraX = position.x + Math.sin(angle) * horizontalDistance
     const cameraZ = position.z + Math.cos(angle) * horizontalDistance
-    const cameraY = position.y + height + verticalOffset
+    let cameraY = position.y + height + verticalOffset
+
+    // IMPORTANT: Prevent camera from going below ground level
+    // Ground is at y = 0, add small offset (0.5) to stay above
+    const minCameraHeight = 0.5
+    cameraY = Math.max(minCameraHeight, cameraY)
 
     // Smooth camera follow
     camera.position.lerp(new THREE.Vector3(cameraX, cameraY, cameraZ), 0.1)
 
-    // Look at character center (at feet level, not head)
+    // Look at character center
     const lookAtTarget = new THREE.Vector3(position.x, position.y + 1, position.z)
     camera.lookAt(lookAtTarget)
   })
@@ -754,7 +760,7 @@ function HomePage({ onNavigate }) {
         <div style={{ textAlign: 'left' }}>
           <div>✅ <strong>Camera follows character</strong> smoothly</div>
           <div>✅ <strong>Drag mouse horizontally</strong> - Rotate 360° around character</div>
-          <div>✅ <strong>Drag mouse vertically</strong> - Tilt camera (+60° to -80°, can look below ground)</div>
+          <div>✅ <strong>Drag mouse vertically</strong> - Tilt camera (-45° to +70°, auto-stops at ground)</div>
           <div>✅ <strong>Mouse wheel</strong> to zoom in/out (3-20 units)</div>
           <div>✅ <strong>WASD movement</strong> relative to camera direction</div>
           <div>✅ <strong>Diagonal movement</strong> - W+A, W+D, S+A, S+D</div>
