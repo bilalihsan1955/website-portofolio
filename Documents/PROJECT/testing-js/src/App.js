@@ -1,5 +1,5 @@
 import { Canvas } from '@react-three/fiber'
-import { useGLTF, Grid, Text, Html } from '@react-three/drei'
+import { useGLTF, Grid, Html } from '@react-three/drei'
 import { useRef, useEffect, useState, Suspense, createContext, useContext } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
@@ -14,6 +14,7 @@ function CharacterControllerPage({ onNavigate }) {
     <div style={{ width: '100vw', height: '100vh' }}>
       <Canvas
         camera={{ position: [0, 4, 10], fov: 60 }}
+        shadows
       >
         <Suspense fallback={<Html center><div style={{ color: 'white' }}>Loading Character...</div></Html>}>
           <CharacterScene />
@@ -43,21 +44,6 @@ function CharacterControllerPage({ onNavigate }) {
         ← Back to Home
       </button>
 
-      {/* Animation Status */}
-      <div style={{
-        position: 'absolute',
-        top: '80px',
-        left: '20px',
-        background: 'rgba(0, 0, 0, 0.8)',
-        color: 'white',
-        padding: '15px',
-        borderRadius: '8px',
-        fontFamily: 'Arial, sans-serif',
-        fontSize: '12px',
-        zIndex: 1000
-      }} id="animation-status">
-        pose_chapeau: true
-      </div>
 
       {/* Controls Info */}
       <div style={{
@@ -93,29 +79,64 @@ function CharacterScene() {
 
   return (
     <CharacterContext.Provider value={{ characterState, setCharacterState }}>
-      <color attach="background" args={['#0f1f3d']} />
+      {/* White Background */}
+      <color attach="background" args={['#ffffff']} />
 
-      {/* Environment */}
+      {/* Fog for depth */}
+      <fog attach="fog" args={['#ffffff', 10, 50]} />
+
+      {/* White Grid */}
       <Grid
         position={[0, 0, 0]}
         args={[30, 30]}
         cellSize={1}
         cellThickness={0.5}
-        cellColor="#2a4d7a"
+        cellColor="#e0e0e0"
         sectionSize={5}
-        sectionThickness={1}
-        sectionColor="#9C77E7"
+        sectionThickness={1.2}
+        sectionColor="#cccccc"
         fadeDistance={40}
         infiniteGrid={true}
       />
 
-      {/* Lighting */}
-      <ambientLight intensity={0.8} />
+      {/* Enhanced Lighting Setup */}
+      {/* Ambient light for overall brightness */}
+      <ambientLight intensity={0.6} color="#ffffff" />
+
+      {/* Main directional light (sun) with shadows */}
       <directionalLight
-        position={[10, 15, 10]}
-        intensity={1}
+        position={[10, 20, 10]}
+        intensity={1.5}
         castShadow
+        shadow-mapSize-width={2048}
+        shadow-mapSize-height={2048}
+        shadow-camera-far={50}
+        shadow-camera-left={-20}
+        shadow-camera-right={20}
+        shadow-camera-top={20}
+        shadow-camera-bottom={-20}
+        shadow-bias={-0.0001}
       />
+
+      {/* Fill light from opposite side */}
+      <directionalLight
+        position={[-5, 10, -5]}
+        intensity={0.5}
+        color="#e8f4ff"
+      />
+
+      {/* Rim light from behind */}
+      <directionalLight
+        position={[0, 5, -10]}
+        intensity={0.3}
+        color="#fff5e6"
+      />
+
+      {/* Shadow Receiver Plane (invisible but receives shadows) */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.01, 0]} receiveShadow>
+        <planeGeometry args={[100, 100]} />
+        <shadowMaterial transparent opacity={0.3} />
+      </mesh>
 
       {/* Character */}
       <ControllableCharacter />
@@ -159,13 +180,22 @@ function ControllableCharacter() {
   // Movement state dengan delay
   const movementTimeoutRef = useRef(null)
 
-  // Setup animation system
+  // Setup animation system and shadows
   useEffect(() => {
     console.log('🎬 Available animations:', animations?.map(anim => anim.name))
 
     if (animations && animations.length > 0) {
       mixerRef.current = new THREE.AnimationMixer(scene)
       console.log('✅ Animation mixer created')
+
+      // Enable shadows for all meshes in the model
+      scene.traverse((child) => {
+        if (child.isMesh) {
+          child.castShadow = true
+          child.receiveShadow = true
+        }
+      })
+      console.log('✅ Shadows enabled for model')
 
       // Set initial mode to idle and apply animation
       isWalkingMode.current = false
@@ -525,62 +555,8 @@ function ControllableCharacter() {
   })
 
   return (
-    <group ref={characterRef}>
-      <primitive object={scene} scale={2} />
-      
-      {/* Movement indicator */}
-      <Text
-        position={[0, 2.5, 0]}
-        color={movement === 'running' ? '#ff6b6b' : movement === 'walking' ? '#4ecdc4' : '#9C77E7'}
-        fontSize={0.3}
-        anchorX="center"
-        anchorY="middle"
-      >
-        {movement.toUpperCase()}
-      </Text>
-
-      {/* Animation indicator */}
-      <Text
-        position={[0, 3.0, 0]}
-        color={animationsState.course_chapeau && animationsState.pose_chapeau ? '#00ff00' : '#9C77E7'}
-        fontSize={0.2}
-        anchorX="center"
-        anchorY="middle"
-      >
-        {animationsState.course_chapeau && animationsState.pose_chapeau
-          ? 'COURSE + POSE (BOTH ACTIVE)'
-          : 'POSE_CHAPEAU (IDLE)'}
-      </Text>
-
-      {/* Arrow indicator */}
-      <ArrowIndicator rotation={rotation} movement={movement} />
-
-      {/* Movement direction indicator - CAMERA RELATIVE */}
-      <Text
-        position={[0, 1.8, 0]}
-        color="#ffff00"
-        fontSize={0.15}
-        anchorX="center"
-        anchorY="middle"
-      >
-        {keys.current.KeyW && keys.current.KeyA && '↖'}
-        {keys.current.KeyW && keys.current.KeyD && '↗'}
-        {keys.current.KeyS && keys.current.KeyA && '↙'}
-        {keys.current.KeyS && keys.current.KeyD && '↘'}
-        {keys.current.KeyW && !keys.current.KeyA && !keys.current.KeyD && '↑'}
-        {keys.current.KeyS && !keys.current.KeyA && !keys.current.KeyD && '↓'}
-        {keys.current.KeyA && !keys.current.KeyW && !keys.current.KeyS && '←'}
-        {keys.current.KeyD && !keys.current.KeyW && !keys.current.KeyS && '→'}
-      </Text>
-
-      {/* Animation visual effects */}
-      {animationsState.course_chapeau && (
-        <pointLight position={[0, 2, 0]} color="#00ff00" intensity={0.8} distance={4} />
-      )}
-      
-      {animationsState.pose_chapeau && (
-        <pointLight position={[0, 1.5, 0]} color="#9C77E7" intensity={0.5} distance={3} />
-      )}
+    <group ref={characterRef} castShadow receiveShadow>
+      <primitive object={scene} scale={2} castShadow receiveShadow />
     </group>
   )
 }
@@ -664,8 +640,8 @@ function CameraController() {
     let cameraY = position.y + height + verticalOffset
 
     // IMPORTANT: Prevent camera from going below ground level
-    // Ground is at y = 0, add small offset (0.5) to stay above
-    const minCameraHeight = 0.5
+    // Ground is at y = 0, add very small offset (0.1) to stay just above
+    const minCameraHeight = 0.1
     cameraY = Math.max(minCameraHeight, cameraY)
 
     // Smooth camera follow
@@ -677,39 +653,6 @@ function CameraController() {
   })
 
   return null
-}
-
-// ✅ COMPONENT ARROW INDICATOR
-function ArrowIndicator({ rotation, movement }) {
-  const arrowRef = useRef()
-  
-  // Warna berdasarkan movement state
-  const getArrowColor = () => {
-    switch (movement) {
-      case 'running': return '#ff6b6b'
-      case 'walking': return '#4ecdc4'
-      default: return '#9C77E7'
-    }
-  }
-
-  return (
-    <group ref={arrowRef} rotation={[0, rotation, 0]}>
-      <arrowHelper 
-        args={[
-          new THREE.Vector3(0, 0, 1),
-          new THREE.Vector3(0, 0.8, 0), 
-          1.2, 
-          getArrowColor()
-        ]} 
-      />
-      
-      {/* Forward indicator dot di depan karakter */}
-      <mesh position={[0, 0.5, 0.8]}>
-        <sphereGeometry args={[0.1, 8, 8]} />
-        <meshBasicMaterial color={getArrowColor()} />
-      </mesh>
-    </group>
-  )
 }
 
 // 🏠 HOME PAGE
