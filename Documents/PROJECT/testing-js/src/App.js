@@ -9,8 +9,8 @@ import './App.css';
 function CharacterControllerPage({ onNavigate }) {
   return (
     <div style={{ width: '100vw', height: '100vh' }}>
-      <Canvas 
-        camera={{ position: [0, 2, 8], fov: 60 }}
+      <Canvas
+        camera={{ position: [0, 4, 10], fov: 60 }}
       >
         <Suspense fallback={<Html center><div style={{ color: 'white' }}>Loading Character...</div></Html>}>
           <CharacterScene />
@@ -121,12 +121,12 @@ function CharacterScene() {
   )
 }
 
-// 🚶 CONTROLLABLE CHARACTER COMPONENT - ONLY CARDINAL DIRECTIONS & FIXED A/D
+// 🚶 CONTROLLABLE CHARACTER COMPONENT - CAMERA-RELATIVE MOVEMENT
 function ControllableCharacter() {
   const { scene, animations, materials } = useGLTF('/model/model.gltf')
   const characterRef = useRef()
   const mixerRef = useRef()
-  
+
   const [position, setPosition] = useState({ x: 0, y: 0, z: 0 })
   const [rotation, setRotation] = useState(Math.PI)
   const [movement, setMovement] = useState('idle')
@@ -317,11 +317,11 @@ function ControllableCharacter() {
     })
   }
 
-  // Movement animation frame - ONLY CARDINAL DIRECTIONS & FIXED A/D
+  // Movement animation frame - CAMERA-RELATIVE MOVEMENT
   useFrame((state, delta) => {
     if (!characterRef.current) return
 
-    // Update animation mixer - SANGAT PENTING untuk looping
+    // Update animation mixer
     if (mixerRef.current) {
       mixerRef.current.update(delta)
     }
@@ -340,7 +340,7 @@ function ControllableCharacter() {
 
     const { KeyW, KeyS, KeyA, KeyD, ShiftLeft } = keys.current
 
-    // Speed settings - diperlambat
+    // Speed settings
     const baseSpeed = 0.04
     const speed = ShiftLeft ? baseSpeed * 1.8 : baseSpeed
 
@@ -351,34 +351,51 @@ function ControllableCharacter() {
     const moving = KeyW || KeyS || KeyA || KeyD
     let newMovement = 'idle'
 
-    // ✅ ONLY CARDINAL DIRECTIONS - TIDAK ADA GERAK SERONG
+    // CAMERA-RELATIVE MOVEMENT
     if (moving) {
       newMovement = ShiftLeft ? 'running' : 'walking'
 
-      // Simple movement berdasarkan axis world - HANYA 4 ARAH
-      if (KeyW) {
-        newZ -= speed // MAJU
-        // Tetap hadap depan saat maju
-        newRotation = Math.PI
-      }
-      if (KeyS) {
-        newZ += speed // MUNDUR
-        // Tetap hadap belakang saat mundur
-        newRotation = 0
-      }
-      if (KeyA) {
-        newX -= speed // ✅ KIRI
-        // Hadap kiri saat gerak kiri
-        newRotation = Math.PI + Math.PI / 2
-      }
-      if (KeyD) {
-        newX += speed // ✅ KANAN
-        // Hadap kanan saat gerak kanan
-        newRotation = Math.PI - Math.PI / 2
+      // Get camera angle (yaw only, ignore pitch)
+      const camera = state.camera
+      const cameraDirection = new THREE.Vector3()
+      camera.getWorldDirection(cameraDirection)
+      const cameraAngle = Math.atan2(cameraDirection.x, cameraDirection.z)
+
+      // Calculate movement direction relative to camera
+      let moveAngle = 0
+
+      if (KeyW && !KeyS && !KeyA && !KeyD) {
+        // Forward
+        moveAngle = cameraAngle
+      } else if (KeyS && !KeyW && !KeyA && !KeyD) {
+        // Backward
+        moveAngle = cameraAngle + Math.PI
+      } else if (KeyA && !KeyD && !KeyW && !KeyS) {
+        // Left
+        moveAngle = cameraAngle + Math.PI / 2
+      } else if (KeyD && !KeyA && !KeyW && !KeyS) {
+        // Right
+        moveAngle = cameraAngle - Math.PI / 2
+      } else if (KeyW && KeyA) {
+        // Forward-Left
+        moveAngle = cameraAngle + Math.PI / 4
+      } else if (KeyW && KeyD) {
+        // Forward-Right
+        moveAngle = cameraAngle - Math.PI / 4
+      } else if (KeyS && KeyA) {
+        // Backward-Left
+        moveAngle = cameraAngle + Math.PI * 3 / 4
+      } else if (KeyS && KeyD) {
+        // Backward-Right
+        moveAngle = cameraAngle - Math.PI * 3 / 4
       }
 
-      // ✅ TIDAK ADA LOGIC UNTUK DIAGONAL MOVEMENT
-      // Karakter hanya bergerak dalam 4 arah saja
+      // Apply movement
+      newX += Math.sin(moveAngle) * speed
+      newZ += Math.cos(moveAngle) * speed
+
+      // Character faces movement direction
+      newRotation = moveAngle
     }
 
     // Update states
@@ -408,7 +425,7 @@ function ControllableCharacter() {
 
   return (
     <group ref={characterRef}>
-      <primitive object={scene} scale={1} />
+      <primitive object={scene} scale={2} />
       
       {/* Movement indicator */}
       <Text
@@ -435,7 +452,7 @@ function ControllableCharacter() {
       {/* Arrow indicator */}
       <ArrowIndicator rotation={rotation} movement={movement} />
 
-      {/* Movement direction indicator - HANYA 4 ARAH */}
+      {/* Movement direction indicator - CAMERA RELATIVE */}
       <Text
         position={[0, 1.8, 0]}
         color="#ffff00"
@@ -443,11 +460,14 @@ function ControllableCharacter() {
         anchorX="center"
         anchorY="middle"
       >
-        {keys.current.KeyW && '↑'}
-        {keys.current.KeyS && '↓'}
-        {keys.current.KeyA && '←'} {/* KIRI */}
-        {keys.current.KeyD && '→'} {/* KANAN */}
-        {/* ✅ TIDAK ADA ICON DIAGONAL LAGI */}
+        {keys.current.KeyW && keys.current.KeyA && '↖'}
+        {keys.current.KeyW && keys.current.KeyD && '↗'}
+        {keys.current.KeyS && keys.current.KeyA && '↙'}
+        {keys.current.KeyS && keys.current.KeyD && '↘'}
+        {keys.current.KeyW && !keys.current.KeyA && !keys.current.KeyD && '↑'}
+        {keys.current.KeyS && !keys.current.KeyA && !keys.current.KeyD && '↓'}
+        {keys.current.KeyA && !keys.current.KeyW && !keys.current.KeyS && '←'}
+        {keys.current.KeyD && !keys.current.KeyW && !keys.current.KeyS && '→'}
       </Text>
 
       {/* Animation visual effects */}
@@ -539,14 +559,15 @@ function HomePage({ onNavigate }) {
         textAlign: 'center',
         maxWidth: '600px'
       }}>
-        <h3 style={{ margin: '0 0 15px 0', color: '#9C77E7' }}>🎯 Cardinal Directions Only</h3>
+        <h3 style={{ margin: '0 0 15px 0', color: '#9C77E7' }}>🎥 Camera-Relative Movement</h3>
         <div style={{ textAlign: 'left' }}>
-          <div>✅ <strong>W</strong> - Move FORWARD (↑)</div>
-          <div>✅ <strong>S</strong> - Move BACKWARD (↓)</div>
-          <div>✅ <strong>A</strong> - Move LEFT (←)</div>
-          <div>✅ <strong>D</strong> - Move RIGHT (→)</div>
-          <div>✅ <strong>NO diagonal movement</strong> - hanya 4 arah</div>
+          <div>✅ <strong>W</strong> - Move FORWARD (relative to camera)</div>
+          <div>✅ <strong>S</strong> - Move BACKWARD (relative to camera)</div>
+          <div>✅ <strong>A</strong> - Move LEFT (relative to camera)</div>
+          <div>✅ <strong>D</strong> - Move RIGHT (relative to camera)</div>
+          <div>✅ <strong>Diagonal movement</strong> - W+A, W+D, S+A, S+D</div>
           <div>✅ <strong>Character faces movement direction</strong></div>
+          <div>✅ <strong>Model size: 2x larger</strong></div>
           <div>✅ <strong>Animations LOOPING continuously</strong></div>
         </div>
       </div>
