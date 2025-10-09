@@ -77,7 +77,7 @@ function CharacterControllerPage({ onNavigate }) {
         <div>A: Left | D: Right</div>
         <div>Shift: Run</div>
         <div style={{ marginTop: '10px' }}><strong>Camera:</strong></div>
-        <div>Drag Mouse: Rotate Camera</div>
+        <div>Drag Mouse: Rotate Camera (360° + Up/Down)</div>
         <div>Mouse Wheel: Zoom In/Out</div>
       </div>
     </div>
@@ -141,8 +141,11 @@ function ControllableCharacter() {
     pose_chapeau: true
   })
 
-  // Current animation action reference
+  // Current animation action references
   const currentAnimationAction = useRef(null)
+  const courseActionRef = useRef(null)
+  const poseActionRef = useRef(null)
+  const isWalkingMode = useRef(false)
 
   // Keyboard state
   const keys = useRef({
@@ -163,9 +166,32 @@ function ControllableCharacter() {
     if (animations && animations.length > 0) {
       mixerRef.current = new THREE.AnimationMixer(scene)
       console.log('✅ Animation mixer created')
-      
-      // Apply initial pose animation
-      applyModelAnimations({ course_chapeau: false, pose_chapeau: true })
+
+      // Set initial mode to idle and apply animation
+      isWalkingMode.current = false
+
+      // Find and play initial idle pose animation
+      const poseAnimation = animations.find(anim =>
+        anim.name.toLowerCase().includes('pose') ||
+        anim.name.toLowerCase().includes('idle') ||
+        anim.name.toLowerCase().includes('stand')
+      )
+
+      if (poseAnimation) {
+        const poseAction = mixerRef.current.clipAction(poseAnimation)
+        poseAction.reset()
+        poseAction.loop = THREE.LoopRepeat
+        poseAction.repetitions = Infinity
+        poseAction.clampWhenFinished = false
+        poseAction.enabled = true
+        poseAction.paused = false
+        poseAction.timeScale = 1
+        poseAction.weight = 1
+        poseAction.play()
+        poseActionRef.current = poseAction
+        currentAnimationAction.current = poseAction
+        console.log('✅ Initial IDLE pose animation started:', poseAnimation.name)
+      }
     }
   }, [animations, scene])
 
@@ -209,10 +235,12 @@ function ControllableCharacter() {
 
     if (moving) {
       // Immediately set moving state when starting to move
+      // BOTH animations active when walking
       const newState = {
         course_chapeau: true,
-        pose_chapeau: false
+        pose_chapeau: true
       }
+      console.log('🎯 Setting WALKING state:', newState)
       setAnimationsState(newState)
       applyModelAnimations(newState)
       updateAnimationUI(newState)
@@ -235,73 +263,122 @@ function ControllableCharacter() {
     const animationElement = document.getElementById('animation-status')
     if (animationElement) {
       const currentState = state || animationsState
-      if (currentState.course_chapeau) {
-        animationElement.innerHTML = 'course_chapeau: true (LOOPING)'
+      if (currentState.course_chapeau && currentState.pose_chapeau) {
+        animationElement.innerHTML = 'course_chapeau: true + pose_chapeau: true (BOTH ACTIVE)'
         animationElement.style.color = '#00ff00'
-      } else {
-        animationElement.innerHTML = 'pose_chapeau: true (LOOPING)'
+      } else if (currentState.pose_chapeau && !currentState.course_chapeau) {
+        animationElement.innerHTML = 'pose_chapeau: true (IDLE)'
         animationElement.style.color = '#9C77E7'
       }
     }
   }
 
-  // Apply animations to the model dengan LOOPING yang benar
+  // Apply animations to the model - BOTH animations when walking
   const applyModelAnimations = (animationState) => {
     if (!mixerRef.current || !animations) return
 
-    let targetAnimation = null
+    // Find both animations
+    const courseAnimation = animations.find(anim =>
+      anim.name.toLowerCase().includes('course') ||
+      anim.name.toLowerCase().includes('walk') ||
+      anim.name.toLowerCase().includes('run') ||
+      anim.name.toLowerCase().includes('move')
+    )
 
-    if (animationState.course_chapeau) {
-      targetAnimation = animations.find(anim =>
-        anim.name.toLowerCase().includes('course') ||
-        anim.name.toLowerCase().includes('walk') ||
-        anim.name.toLowerCase().includes('run') ||
-        anim.name.toLowerCase().includes('move')
-      ) || animations[0]
-      console.log('🏃 Playing WALK animation:', targetAnimation?.name, 'course_chapeau: true, pose_chapeau: false')
-    } else if (animationState.pose_chapeau) {
-      targetAnimation = animations.find(anim =>
-        anim.name.toLowerCase().includes('pose') ||
-        anim.name.toLowerCase().includes('idle') ||
-        anim.name.toLowerCase().includes('stand')
-      ) || animations[0]
-      console.log('🧍 Playing IDLE animation:', targetAnimation?.name, 'course_chapeau: false, pose_chapeau: true')
+    const poseAnimation = animations.find(anim =>
+      anim.name.toLowerCase().includes('pose') ||
+      anim.name.toLowerCase().includes('idle') ||
+      anim.name.toLowerCase().includes('stand')
+    )
+
+    // BOTH animations active when walking
+    if (animationState.course_chapeau && animationState.pose_chapeau) {
+      console.log('🏃 Playing BOTH animations:', courseAnimation?.name, '+', poseAnimation?.name)
+
+      // Only setup if transitioning from idle to walking
+      if (!isWalkingMode.current) {
+        console.log('🔄 Transitioning to WALKING mode')
+        isWalkingMode.current = true
+
+        // Play course_chapeau animation
+        if (courseAnimation) {
+          const courseAction = mixerRef.current.clipAction(courseAnimation)
+          courseAction.reset()
+          courseAction.loop = THREE.LoopRepeat
+          courseAction.repetitions = Infinity
+          courseAction.clampWhenFinished = false
+          courseAction.enabled = true
+          courseAction.paused = false
+          courseAction.timeScale = 1.5
+          courseAction.weight = 1
+          courseAction.play()
+          courseActionRef.current = courseAction
+          console.log('▶️ Started course animation')
+        }
+
+        // Play pose_chapeau animation simultaneously
+        if (poseAnimation) {
+          const poseAction = mixerRef.current.clipAction(poseAnimation)
+          poseAction.reset()
+          poseAction.loop = THREE.LoopRepeat
+          poseAction.repetitions = Infinity
+          poseAction.clampWhenFinished = false
+          poseAction.enabled = true
+          poseAction.paused = false
+          poseAction.timeScale = 1.5
+          poseAction.weight = 1
+          poseAction.play()
+          poseActionRef.current = poseAction
+          console.log('▶️ Started walking pose animation')
+        }
+
+        currentAnimationAction.current = courseActionRef.current
+      }
+
+      console.log('✅ BOTH animations looping')
     }
+    // Only pose_chapeau when idle
+    else if (animationState.pose_chapeau && !animationState.course_chapeau) {
 
-    // Play animation dengan LOOPING INFINITE
-    if (targetAnimation) {
-      // Check if already playing the same animation
-      if (currentAnimationAction.current &&
-          currentAnimationAction.current.getClip() === targetAnimation &&
-          currentAnimationAction.current.isRunning()) {
-        console.log('⏭️ Animation already playing, skipping...')
-        return
+      // Only setup if transitioning from walking to idle
+      if (isWalkingMode.current) {
+        console.log('🔄 Transitioning to IDLE mode')
+        isWalkingMode.current = false
+
+        // Stop course animation immediately
+        if (courseActionRef.current) {
+          courseActionRef.current.stop()
+          courseActionRef.current = null
+          console.log('⏹️ Stopped course animation')
+        }
+
+        // Stop and restart pose animation to ensure only idle pose plays
+        if (poseAnimation) {
+          // Stop existing pose action
+          if (poseActionRef.current) {
+            poseActionRef.current.stop()
+            poseActionRef.current = null
+          }
+
+          // Start fresh idle pose animation
+          const poseAction = mixerRef.current.clipAction(poseAnimation)
+          poseAction.reset()
+          poseAction.loop = THREE.LoopRepeat
+          poseAction.repetitions = Infinity
+          poseAction.clampWhenFinished = false
+          poseAction.enabled = true
+          poseAction.paused = false
+          poseAction.timeScale = 1
+          poseAction.weight = 1
+          poseAction.fadeIn(0.1)
+          poseAction.play()
+          poseActionRef.current = poseAction
+          currentAnimationAction.current = poseAction
+          console.log('▶️ Started fresh IDLE pose animation (no walking)')
+        }
       }
 
-      // Stop previous animation with crossfade
-      if (currentAnimationAction.current) {
-        currentAnimationAction.current.fadeOut(0.2)
-      }
-
-      const action = mixerRef.current.clipAction(targetAnimation)
-
-      // Configure looping properties
-      action.reset()
-      action.loop = THREE.LoopRepeat
-      action.repetitions = Infinity
-      action.clampWhenFinished = false
-      action.enabled = true
-      action.paused = false
-      action.timeScale = 1.5
-      action.weight = 1
-
-      // Start playing
-      action.fadeIn(0.2)
-      action.play()
-
-      currentAnimationAction.current = action
-
-      console.log('✅ Animation started - Duration:', targetAnimation.duration.toFixed(2), 's, Loop: LoopRepeat, Repetitions: Infinity')
+      console.log('✅ IDLE animation active')
     }
 
     // Apply visual effects
@@ -344,7 +421,7 @@ function ControllableCharacter() {
         action.enabled = true
         action.loop = THREE.LoopRepeat
         action.repetitions = Infinity
-        action.timeScale = 1.5
+        // Don't change timeScale here - keep whatever was set
         action.play()
       }
 
@@ -465,12 +542,14 @@ function ControllableCharacter() {
       {/* Animation indicator */}
       <Text
         position={[0, 3.0, 0]}
-        color={animationsState.course_chapeau ? '#00ff00' : '#9C77E7'}
+        color={animationsState.course_chapeau && animationsState.pose_chapeau ? '#00ff00' : '#9C77E7'}
         fontSize={0.2}
         anchorX="center"
         anchorY="middle"
       >
-        {animationsState.course_chapeau ? 'COURSE_CHAPEAU (LOOPING)' : 'POSE_CHAPEAU (LOOPING)'}
+        {animationsState.course_chapeau && animationsState.pose_chapeau
+          ? 'COURSE + POSE (BOTH ACTIVE)'
+          : 'POSE_CHAPEAU (IDLE)'}
       </Text>
 
       {/* Arrow indicator */}
@@ -512,9 +591,10 @@ function CameraController() {
   const { characterState } = useContext(CharacterContext)
 
   // Camera offset and rotation
-  const cameraOffset = useRef({ distance: 10, height: 4, angle: 0 })
+  const cameraOffset = useRef({ distance: 10, height: 4, angle: 0, pitch: 0 })
   const isDragging = useRef(false)
   const lastMouseX = useRef(0)
+  const lastMouseY = useRef(0)
 
   useEffect(() => {
     const canvas = gl.domElement
@@ -523,14 +603,25 @@ function CameraController() {
       if (e.button === 0) { // Left click
         isDragging.current = true
         lastMouseX.current = e.clientX
+        lastMouseY.current = e.clientY
       }
     }
 
     const handleMouseMove = (e) => {
       if (isDragging.current) {
         const deltaX = e.clientX - lastMouseX.current
+        const deltaY = e.clientY - lastMouseY.current
+
+        // Horizontal rotation (yaw)
         cameraOffset.current.angle -= deltaX * 0.005
+
+        // Vertical rotation (pitch) - can go below horizon
+        cameraOffset.current.pitch += deltaY * 0.005
+        // Allow -80 to +60 degrees (more down than up)
+        cameraOffset.current.pitch = Math.max(-Math.PI * 0.44, Math.min(Math.PI / 3, cameraOffset.current.pitch))
+
         lastMouseX.current = e.clientX
+        lastMouseY.current = e.clientY
       }
     }
 
@@ -561,18 +652,21 @@ function CameraController() {
     if (!characterState) return
 
     const { position } = characterState
-    const { distance, height, angle } = cameraOffset.current
+    const { distance, height, angle, pitch } = cameraOffset.current
 
-    // Calculate camera position relative to character
-    const cameraX = position.x + Math.sin(angle) * distance
-    const cameraZ = position.z + Math.cos(angle) * distance
-    const cameraY = position.y + height
+    // Calculate camera position with pitch (vertical rotation)
+    const horizontalDistance = distance * Math.cos(pitch)
+    const verticalOffset = distance * Math.sin(pitch)
+
+    const cameraX = position.x + Math.sin(angle) * horizontalDistance
+    const cameraZ = position.z + Math.cos(angle) * horizontalDistance
+    const cameraY = position.y + height + verticalOffset
 
     // Smooth camera follow
     camera.position.lerp(new THREE.Vector3(cameraX, cameraY, cameraZ), 0.1)
 
-    // Look at character
-    const lookAtTarget = new THREE.Vector3(position.x, position.y + 2, position.z)
+    // Look at character center (at feet level, not head)
+    const lookAtTarget = new THREE.Vector3(position.x, position.y + 1, position.z)
     camera.lookAt(lookAtTarget)
   })
 
@@ -659,13 +753,13 @@ function HomePage({ onNavigate }) {
         <h3 style={{ margin: '0 0 15px 0', color: '#9C77E7' }}>🎥 Third-Person Camera System</h3>
         <div style={{ textAlign: 'left' }}>
           <div>✅ <strong>Camera follows character</strong> smoothly</div>
-          <div>✅ <strong>Drag mouse</strong> to rotate camera around character</div>
+          <div>✅ <strong>Drag mouse horizontally</strong> - Rotate 360° around character</div>
+          <div>✅ <strong>Drag mouse vertically</strong> - Tilt camera (+60° to -80°, can look below ground)</div>
           <div>✅ <strong>Mouse wheel</strong> to zoom in/out (3-20 units)</div>
           <div>✅ <strong>WASD movement</strong> relative to camera direction</div>
           <div>✅ <strong>Diagonal movement</strong> - W+A, W+D, S+A, S+D</div>
-          <div>✅ <strong>Character faces movement direction</strong></div>
+          <div>✅ <strong>Both animations active</strong> when walking (course + pose)</div>
           <div>✅ <strong>Model size: 2x larger</strong></div>
-          <div>✅ <strong>Animations looping continuously</strong></div>
         </div>
       </div>
     </div>
