@@ -1,19 +1,45 @@
 import { Canvas } from '@react-three/fiber'
 import { useGLTF, Grid, Html } from '@react-three/drei'
-import { useRef, useEffect, useState, Suspense, createContext, useContext } from 'react'
+import { useRef, useEffect, useState, Suspense, createContext, useContext, useCallback } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
-import './App.css';
+import './App.css'
+import { getProject, types } from '@theatre/core'
+import studio from '@theatre/studio'
 
 // Context for sharing character position
 const CharacterContext = createContext(null)
+
+// Initialize Theatre.js Studio (only in development)
+if (process.env.NODE_ENV === 'development') {
+  studio.initialize()
+}
+
+// Create Theatre.js project
+const project = getProject('Camera Intro')
+
+// Create sheet for intro animation sequence
+const sheet = project.sheet('Intro Sequence')
+
+// Create Theatre.js camera object OUTSIDE component to prevent re-creation
+// Intro animation: Start far (15, 12, 15) and animate to close (0, 4, 6)
+const cameraTheatreObj = sheet.object('Camera', {
+  positionX: types.number(15, { range: [-50, 50] }),
+  positionY: types.number(12, { range: [0, 30] }),
+  positionZ: types.number(15, { range: [-50, 50] }),
+  angle: types.number(-0.8, { range: [-Math.PI * 2, Math.PI * 2] }),
+  pitch: types.number(0.4, { range: [-Math.PI / 2, Math.PI / 2] })
+})
+
+// Animation duration
+const INTRO_DURATION = 4 // seconds
 
 // 🎮 HALAMAN CHARACTER CONTROLLER
 function CharacterControllerPage({ onNavigate }) {
   return (
     <div style={{ width: '100vw', height: '100vh' }}>
       <Canvas
-        camera={{ position: [0, 4, 10], fov: 60 }}
+        camera={{ position: [0, 4, 6], fov: 60 }}
         shadows
       >
         <Suspense fallback={<Html center><div style={{ color: 'white' }}>Loading Character...</div></Html>}>
@@ -22,7 +48,7 @@ function CharacterControllerPage({ onNavigate }) {
       </Canvas>
 
       {/* Navigation */}
-      <button 
+      <button
         onClick={() => onNavigate('home')}
         style={{
           position: 'absolute',
@@ -59,8 +85,8 @@ function CharacterControllerPage({ onNavigate }) {
         zIndex: 1000
       }}>
         <div><strong>Movement (Camera-Relative):</strong></div>
-        <div>W: Forward | S: Backward</div>
-        <div>A: Left | D: Right</div>
+        <div>W/↑: Forward | S/↓: Backward</div>
+        <div>A/←: Left | D/→: Right</div>
         <div>Shift: Run</div>
         <div style={{ marginTop: '10px' }}><strong>Camera:</strong></div>
         <div>Drag Mouse: Rotate (360° horizontal, limited vertical)</div>
@@ -156,7 +182,6 @@ function ControllableCharacter() {
 
   const [position, setPosition] = useState({ x: 0, y: 0, z: 0 })
   const [rotation, setRotation] = useState(Math.PI)
-  const [movement, setMovement] = useState('idle')
   const [animationsState, setAnimationsState] = useState({
     course_chapeau: false,
     pose_chapeau: true
@@ -168,17 +193,56 @@ function ControllableCharacter() {
   const poseActionRef = useRef(null)
   const isWalkingMode = useRef(false)
 
-  // Keyboard state
+  // Keyboard state (WASD + Arrow keys)
   const keys = useRef({
     KeyW: false,
     KeyS: false,
     KeyA: false,
     KeyD: false,
+    ArrowUp: false,
+    ArrowDown: false,
+    ArrowLeft: false,
+    ArrowRight: false,
     ShiftLeft: false
   })
 
   // Movement state dengan delay
   const movementTimeoutRef = useRef(null)
+
+  // Handle movement change dengan delay - defined before useEffect that uses it
+  const handleMovementChange = useCallback(() => {
+    const { KeyW, KeyS, KeyA, KeyD, ArrowUp, ArrowDown, ArrowLeft, ArrowRight } = keys.current
+    const moving = KeyW || KeyS || KeyA || KeyD || ArrowUp || ArrowDown || ArrowLeft || ArrowRight
+
+    // Clear previous timeout
+    if (movementTimeoutRef.current) {
+      clearTimeout(movementTimeoutRef.current)
+    }
+
+    if (moving) {
+      // Immediately set moving state when starting to move
+      // BOTH animations active when walking
+      const newState = {
+        course_chapeau: true,
+        pose_chapeau: true
+      }
+      console.log('🎯 Setting WALKING state:', newState)
+      setAnimationsState(newState)
+      applyModelAnimations(newState)
+      updateAnimationUI(newState)
+    } else {
+      // Delay when stopping to prevent flickering
+      movementTimeoutRef.current = setTimeout(() => {
+        const newState = {
+          course_chapeau: false,
+          pose_chapeau: true
+        }
+        setAnimationsState(newState)
+        applyModelAnimations(newState)
+        updateAnimationUI(newState)
+      }, 200)
+    }
+  }, []) // Empty deps - using refs so it's safe
 
   // Setup animation system and shadows
   useEffect(() => {
@@ -251,42 +315,7 @@ function ControllableCharacter() {
         clearTimeout(movementTimeoutRef.current)
       }
     }
-  }, [])
-
-  // Handle movement change dengan delay
-  const handleMovementChange = () => {
-    const { KeyW, KeyS, KeyA, KeyD } = keys.current
-    const moving = KeyW || KeyS || KeyA || KeyD
-
-    // Clear previous timeout
-    if (movementTimeoutRef.current) {
-      clearTimeout(movementTimeoutRef.current)
-    }
-
-    if (moving) {
-      // Immediately set moving state when starting to move
-      // BOTH animations active when walking
-      const newState = {
-        course_chapeau: true,
-        pose_chapeau: true
-      }
-      console.log('🎯 Setting WALKING state:', newState)
-      setAnimationsState(newState)
-      applyModelAnimations(newState)
-      updateAnimationUI(newState)
-    } else {
-      // Delay when stopping to prevent flickering
-      movementTimeoutRef.current = setTimeout(() => {
-        const newState = {
-          course_chapeau: false,
-          pose_chapeau: true
-        }
-        setAnimationsState(newState)
-        applyModelAnimations(newState)
-        updateAnimationUI(newState)
-      }, 200)
-    }
-  }
+  }, [handleMovementChange])
 
   // Update animation UI
   const updateAnimationUI = (state) => {
@@ -463,7 +492,7 @@ function ControllableCharacter() {
       }
     }
 
-    const { KeyW, KeyS, KeyA, KeyD, ShiftLeft } = keys.current
+    const { KeyW, KeyS, KeyA, KeyD, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, ShiftLeft } = keys.current
 
     // Speed settings
     const baseSpeed = 0.04
@@ -473,13 +502,16 @@ function ControllableCharacter() {
     let newZ = position.z
     let newRotation = rotation
 
-    const moving = KeyW || KeyS || KeyA || KeyD
-    let newMovement = 'idle'
+    // Support both WASD and Arrow keys
+    const forward = KeyW || ArrowUp
+    const backward = KeyS || ArrowDown
+    const left = KeyA || ArrowLeft
+    const right = KeyD || ArrowRight
+
+    const moving = forward || backward || left || right
 
     // CAMERA-RELATIVE MOVEMENT
     if (moving) {
-      newMovement = ShiftLeft ? 'running' : 'walking'
-
       // Get camera angle (yaw only, ignore pitch)
       const camera = state.camera
       const cameraDirection = new THREE.Vector3()
@@ -489,28 +521,28 @@ function ControllableCharacter() {
       // Calculate movement direction relative to camera
       let moveAngle = 0
 
-      if (KeyW && !KeyS && !KeyA && !KeyD) {
+      if (forward && !backward && !left && !right) {
         // Forward
         moveAngle = cameraAngle
-      } else if (KeyS && !KeyW && !KeyA && !KeyD) {
+      } else if (backward && !forward && !left && !right) {
         // Backward
         moveAngle = cameraAngle + Math.PI
-      } else if (KeyA && !KeyD && !KeyW && !KeyS) {
+      } else if (left && !right && !forward && !backward) {
         // Left
         moveAngle = cameraAngle + Math.PI / 2
-      } else if (KeyD && !KeyA && !KeyW && !KeyS) {
+      } else if (right && !left && !forward && !backward) {
         // Right
         moveAngle = cameraAngle - Math.PI / 2
-      } else if (KeyW && KeyA) {
+      } else if (forward && left) {
         // Forward-Left
         moveAngle = cameraAngle + Math.PI / 4
-      } else if (KeyW && KeyD) {
+      } else if (forward && right) {
         // Forward-Right
         moveAngle = cameraAngle - Math.PI / 4
-      } else if (KeyS && KeyA) {
+      } else if (backward && left) {
         // Backward-Left
         moveAngle = cameraAngle + Math.PI * 3 / 4
-      } else if (KeyS && KeyD) {
+      } else if (backward && right) {
         // Backward-Right
         moveAngle = cameraAngle - Math.PI * 3 / 4
       }
@@ -522,9 +554,6 @@ function ControllableCharacter() {
       // Character faces movement direction
       newRotation = moveAngle
     }
-
-    // Update states
-    setMovement(newMovement)
 
     if (newX !== position.x || newZ !== position.z) {
       setPosition({ x: newX, y: 0, z: newZ })
@@ -561,18 +590,50 @@ function ControllableCharacter() {
   )
 }
 
-// 🎥 CAMERA CONTROLLER - Follows Character with Mouse Control
+// 🎥 CAMERA CONTROLLER - Follows Character with Mouse Control + Theatre.js Intro
 function CameraController() {
   const { camera, gl } = useThree()
   const { characterState } = useContext(CharacterContext)
 
-  // Camera offset and rotation
-  const cameraOffset = useRef({ distance: 10, height: 4, angle: 0, pitch: 0 })
+  // Camera offset and rotation (default distance closer: 6 instead of 10)
+  const cameraOffset = useRef({ distance: 6, height: 4, angle: 0, pitch: 0 })
   const isDragging = useRef(false)
   const lastMouseX = useRef(0)
   const lastMouseY = useRef(0)
 
+  // Camera intro animation state
+  const [introPlaying, setIntroPlaying] = useState(true)
+
+  // Initialize Theatre.js animation
   useEffect(() => {
+    console.log('🎬 Starting Theatre.js camera intro animation...')
+    console.log('📝 Use Theatre.js Studio panel to edit the animation!')
+
+    // Play the sequence
+    const sequence = sheet.sequence
+    sequence.position = 0 // Start from beginning
+
+    const playback = sequence.play({
+      range: [0, INTRO_DURATION],
+      rate: 1
+    })
+
+    // When animation completes
+    playback.then(() => {
+      console.log('✅ Camera intro animation completed!')
+      setIntroPlaying(false)
+    })
+
+    return () => {
+      // Cleanup: pause sequence
+      sequence.pause()
+    }
+  }, [])
+
+  // Mouse controls - only active after intro
+  useEffect(() => {
+    if (introPlaying) return // Don't enable controls during intro
+
     const canvas = gl.domElement
 
     const handleMouseDown = (e) => {
@@ -623,33 +684,56 @@ function CameraController() {
       canvas.removeEventListener('mouseup', handleMouseUp)
       canvas.removeEventListener('wheel', handleWheel)
     }
-  }, [gl])
+  }, [gl, introPlaying])
 
   useFrame(() => {
     if (!characterState) return
 
     const { position } = characterState
-    const { distance, height, angle, pitch } = cameraOffset.current
 
-    // Calculate camera position with pitch (vertical rotation)
-    const horizontalDistance = distance * Math.cos(pitch)
-    const verticalOffset = distance * Math.sin(pitch)
+    // If intro is playing, use Theatre.js animated values
+    if (introPlaying) {
+      const values = cameraTheatreObj.value
 
-    const cameraX = position.x + Math.sin(angle) * horizontalDistance
-    const cameraZ = position.z + Math.cos(angle) * horizontalDistance
-    let cameraY = position.y + height + verticalOffset
+      // Apply Theatre.js animated camera position
+      camera.position.set(
+        values.positionX,
+        values.positionY,
+        values.positionZ
+      )
 
-    // IMPORTANT: Prevent camera from going below ground level
-    // Ground is at y = 0, add very small offset (0.1) to stay just above
-    const minCameraHeight = 0.1
-    cameraY = Math.max(minCameraHeight, cameraY)
+      // Update camera offset for smooth transition after intro
+      cameraOffset.current.angle = values.angle
+      cameraOffset.current.pitch = values.pitch
 
-    // Smooth camera follow
-    camera.position.lerp(new THREE.Vector3(cameraX, cameraY, cameraZ), 0.1)
+      // Look at character center
+      const lookAtTarget = new THREE.Vector3(position.x, position.y + 1, position.z)
+      camera.lookAt(lookAtTarget)
+    }
+    // After intro, use normal follow camera
+    else {
+      const { distance, height, angle, pitch } = cameraOffset.current
 
-    // Look at character center
-    const lookAtTarget = new THREE.Vector3(position.x, position.y + 1, position.z)
-    camera.lookAt(lookAtTarget)
+      // Calculate camera position with pitch (vertical rotation)
+      const horizontalDistance = distance * Math.cos(pitch)
+      const verticalOffset = distance * Math.sin(pitch)
+
+      const cameraX = position.x + Math.sin(angle) * horizontalDistance
+      const cameraZ = position.z + Math.cos(angle) * horizontalDistance
+      let cameraY = position.y + height + verticalOffset
+
+      // IMPORTANT: Prevent camera from going below ground level
+      // Ground is at y = 0, add very small offset (0.1) to stay just above
+      const minCameraHeight = 0.1
+      cameraY = Math.max(minCameraHeight, cameraY)
+
+      // Smooth camera follow
+      camera.position.lerp(new THREE.Vector3(cameraX, cameraY, cameraZ), 0.1)
+
+      // Look at character center
+      const lookAtTarget = new THREE.Vector3(position.x, position.y + 1, position.z)
+      camera.lookAt(lookAtTarget)
+    }
   })
 
   return null
@@ -705,10 +789,10 @@ function HomePage({ onNavigate }) {
           <div>✅ <strong>Drag mouse horizontally</strong> - Rotate 360° around character</div>
           <div>✅ <strong>Drag mouse vertically</strong> - Tilt camera (-45° to +70°, auto-stops at ground)</div>
           <div>✅ <strong>Mouse wheel</strong> to zoom in/out (3-20 units)</div>
-          <div>✅ <strong>WASD movement</strong> relative to camera direction</div>
+          <div>✅ <strong>WASD or Arrow keys</strong> movement relative to camera direction</div>
           <div>✅ <strong>Diagonal movement</strong> - W+A, W+D, S+A, S+D</div>
+          <div>✅ <strong>Theatre.js intro animation</strong> with editable keyframes</div>
           <div>✅ <strong>Both animations active</strong> when walking (course + pose)</div>
-          <div>✅ <strong>Model size: 2x larger</strong></div>
         </div>
       </div>
     </div>
