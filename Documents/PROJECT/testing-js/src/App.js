@@ -7,8 +7,9 @@ import './App.css'
 import { getProject, types } from '@theatre/core'
 import studio from '@theatre/studio'
 
-// Context for sharing character position
+// Context for sharing character position and collision objects
 const CharacterContext = createContext(null)
+const CollisionContext = createContext(null)
 
 // Initialize Theatre.js Studio (only in development)
 if (process.env.NODE_ENV === 'development') {
@@ -96,6 +97,81 @@ function CharacterControllerPage({ onNavigate }) {
   )
 }
 
+// 🏭 WAREHOUSE MODEL COMPONENT
+function WarehouseModel() {
+  const { scene } = useGLTF('/model/model gudang.gltf')
+  const warehouseRef = useRef()
+  const { setCollisionObjects } = useContext(CollisionContext)
+  const [boundingBox, setBoundingBox] = useState(null)
+
+  useEffect(() => {
+    if (warehouseRef.current) {
+      // Enable shadows for warehouse
+      scene.traverse((child) => {
+        if (child.isMesh) {
+          child.castShadow = true
+          child.receiveShadow = true
+        }
+      })
+
+      // Calculate bounding box automatically from model
+      const box = new THREE.Box3().setFromObject(warehouseRef.current)
+
+      console.log('📦 Original bounding box:', box)
+
+      // Shrink box on all sides to fit closer to walls
+      // Increase shrink amount to compensate for open doors extending the box
+      const shrinkX = 0.5 // Shrink on X axis (width) - increased for tighter fit
+      const shrinkZ = 0.5 // Shrink MORE on Z axis to cut off open doors - increased
+
+      box.min.x += shrinkX
+      box.max.x -= shrinkX
+      box.min.z += shrinkZ
+      box.max.z -= shrinkZ
+
+      // Register warehouse collision box
+      setCollisionObjects([{
+        type: 'box',
+        box: box,
+        object: warehouseRef.current
+      }])
+
+      setBoundingBox(box)
+
+      console.log('🏭 Warehouse collision box (adjusted):', box)
+      console.log('📦 Box dimensions:', {
+        width: box.max.x - box.min.x,
+        depth: box.max.z - box.min.z,
+        height: box.max.y - box.min.y
+      })
+    }
+  }, [scene, setCollisionObjects])
+
+  return (
+    <>
+      <group ref={warehouseRef} position={[15, 0, 0]} castShadow receiveShadow>
+        <primitive object={scene} scale={3} />
+      </group>
+
+      {/* Debug: Show collision box wireframe */}
+      {boundingBox && (
+        <mesh position={[
+          (boundingBox.min.x + boundingBox.max.x) / 2,
+          (boundingBox.min.y + boundingBox.max.y) / 2,
+          (boundingBox.min.z + boundingBox.max.z) / 2
+        ]}>
+          <boxGeometry args={[
+            boundingBox.max.x - boundingBox.min.x,
+            boundingBox.max.y - boundingBox.min.y,
+            boundingBox.max.z - boundingBox.min.z
+          ]} />
+          <meshBasicMaterial color="#ff0000" wireframe transparent opacity={0.3} />
+        </mesh>
+      )}
+    </>
+  )
+}
+
 // 🎯 CHARACTER SCENE COMPONENT
 function CharacterScene() {
   const [characterState, setCharacterState] = useState({
@@ -103,10 +179,13 @@ function CharacterScene() {
     rotation: 0
   })
 
+  const [collisionObjects, setCollisionObjects] = useState([])
+
   return (
-    <CharacterContext.Provider value={{ characterState, setCharacterState }}>
-      {/* White Background */}
-      <color attach="background" args={['#ffffff']} />
+    <CollisionContext.Provider value={{ collisionObjects, setCollisionObjects }}>
+      <CharacterContext.Provider value={{ characterState, setCharacterState }}>
+        {/* White Background */}
+        <color attach="background" args={['#ffffff']} />
 
       {/* Fog for depth */}
       <fog attach="fog" args={['#ffffff', 10, 50]} />
@@ -167,9 +246,13 @@ function CharacterScene() {
       {/* Character */}
       <ControllableCharacter />
 
+      {/* Warehouse Model */}
+      <WarehouseModel />
+
       {/* Camera Controls - follows character */}
       <CameraController />
-    </CharacterContext.Provider>
+      </CharacterContext.Provider>
+    </CollisionContext.Provider>
   )
 }
 
@@ -179,6 +262,7 @@ function ControllableCharacter() {
   const characterRef = useRef()
   const mixerRef = useRef()
   const { setCharacterState } = useContext(CharacterContext)
+  const { collisionObjects } = useContext(CollisionContext)
 
   const [position, setPosition] = useState({ x: 0, y: 0, z: 0 })
   const [rotation, setRotation] = useState(Math.PI)
@@ -208,6 +292,94 @@ function ControllableCharacter() {
 
   // Movement state dengan delay
   const movementTimeoutRef = useRef(null)
+
+  // Collision detection function - Only walls with entrance door
+  const checkCollision = useCallback((newX, newZ) => {
+    if (!collisionObjects || collisionObjects.length === 0) return false
+
+    // Character collision radius - VERY SMALL for precise collision
+    const characterRadius = 0.1
+
+    for (const collisionObj of collisionObjects) {
+      if (collisionObj.type === 'box' && collisionObj.box) {
+        const box = collisionObj.box
+
+        // Calculate box center and dimensions
+        const centerX = (box.min.x + box.max.x) / 2
+        const centerZ = (box.min.z + box.max.z) / 2
+
+        // Door offset - adjust door position (positive = move right, negative = move left)
+        const doorOffsetX = -1.0 // Move door 1 unit to the LEFT from center
+        const doorCenterX = centerX + doorOffsetX
+
+        // Wall thickness - thin wall detection for precise collision
+        const wallThickness = 0.3
+
+        // Door/entrance size - SMALLER to prevent clipping inside
+        const doorWidth = 2.0 // Width of entrance gap (lebar pintu sudah aman)
+
+        // Check FRONT wall (max Z side) - WITH ENTRANCE (offset from center)
+        // Only block at the OUTER edge of the wall, not deep inside
+        if (
+          newZ >= box.max.z - wallThickness &&
+          newZ <= box.max.z + characterRadius
+        ) {
+          // Check if NOT in door area (door is offset from center)
+          if (
+            newX < doorCenterX - doorWidth / 2 || // Left of door
+            newX > doorCenterX + doorWidth / 2    // Right of door
+          ) {
+            // Hit wall (not door)
+            if (newX >= box.min.x - characterRadius && newX <= box.max.x + characterRadius) {
+              return true
+            }
+          }
+          // Else: In door area, can pass through!
+        }
+
+        // Check BACK wall (min Z side) - WITH ENTRANCE (offset from center)
+        // Only block at the OUTER edge of the wall, not deep inside
+        if (
+          newZ >= box.min.z - characterRadius &&
+          newZ <= box.min.z + wallThickness
+        ) {
+          // Check if NOT in door area
+          if (
+            newX < doorCenterX - doorWidth / 2 ||
+            newX > doorCenterX + doorWidth / 2
+          ) {
+            if (newX >= box.min.x - characterRadius && newX <= box.max.x + characterRadius) {
+              return true
+            }
+          }
+        }
+
+        // Check LEFT wall (min X side) - SOLID (no door)
+        // Thicker wall detection for left/right to prevent clipping
+        const sideWallThickness = 1.0 // Thicker for side walls
+        if (
+          newZ >= box.min.z - characterRadius &&
+          newZ <= box.max.z + characterRadius &&
+          newX >= box.min.x - characterRadius &&
+          newX <= box.min.x + sideWallThickness
+        ) {
+          return true
+        }
+
+        // Check RIGHT wall (max X side) - SOLID (no door)
+        if (
+          newZ >= box.min.z - characterRadius &&
+          newZ <= box.max.z + characterRadius &&
+          newX >= box.max.x - sideWallThickness &&
+          newX <= box.max.x + characterRadius
+        ) {
+          return true
+        }
+      }
+    }
+
+    return false // No collision
+  }, [collisionObjects])
 
   // Handle movement change dengan delay - defined before useEffect that uses it
   const handleMovementChange = useCallback(() => {
@@ -547,9 +719,27 @@ function ControllableCharacter() {
         moveAngle = cameraAngle - Math.PI * 3 / 4
       }
 
-      // Apply movement
-      newX += Math.sin(moveAngle) * speed
-      newZ += Math.cos(moveAngle) * speed
+      // Calculate new position
+      const testX = newX + Math.sin(moveAngle) * speed
+      const testZ = newZ + Math.cos(moveAngle) * speed
+
+      // Check collision before applying movement
+      if (!checkCollision(testX, testZ)) {
+        // No collision, apply movement
+        newX = testX
+        newZ = testZ
+      } else {
+        // Collision detected! Try sliding along walls
+        // Try moving only on X axis
+        if (!checkCollision(testX, newZ)) {
+          newX = testX
+        }
+        // Try moving only on Z axis
+        else if (!checkCollision(newX, testZ)) {
+          newZ = testZ
+        }
+        // Else: Can't move, stay in place
+      }
 
       // Character faces movement direction
       newRotation = moveAngle
